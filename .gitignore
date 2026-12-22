@@ -33,3 +33,13 @@ Thumbs.db
 **/dist/default/production/*.elf
 **/dist/default/production/*.map
 **/dist/default/production/memoryfile.xml
+
+# MPLAB X generated build artifacts
+**/build/
+**/.generated_files/
+**/queuelogs/
+**/defmplabxtrace.log*
+**/nbproject/private/
+**/dist/default/production/*.elf
+**/dist/default/production/*.map
+**/dist/default/production/memoryfile.xml
