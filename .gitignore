@@ -1,0 +1,35 @@
+__pycache__/
+*.pyc
+
+# Python virtual environments
+.venv/
+venv/
+env/
+dashboard/.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local environment and logs
+.env
+.env.*
+!.env.example
+*.log
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# MPLAB X generated build artifacts
+**/build/
+**/.generated_files/
+**/queuelogs/
+**/defmplabxtrace.log*
+**/nbproject/private/
+**/dist/default/production/*.elf
+**/dist/default/production/*.map
+**/dist/default/production/memoryfile.xml

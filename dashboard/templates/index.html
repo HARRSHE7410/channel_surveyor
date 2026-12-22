@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PIC32-BZ6 | Adaptive RF Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root{--bg:#080d16;--panel:#101a29;--panel2:#0c1421;--line:#223248;--muted:#91a2b8;--text:#e7f0fb;--cyan:#42d5e8;--green:#36d399;--amber:#f5b84b;--red:#f06b72;--blue:#6ca8ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#172b43 0,#080d16 48%);color:var(--text);font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:22px 28px;border-bottom:1px solid var(--line);gap:20px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:13px}.mark{width:42px;height:42px;border:1px solid #2d7184;border-radius:12px;display:grid;place-items:center;color:var(--cyan);font-weight:800;font-size:17px;background:#102635}
+h1{font-size:18px;letter-spacing:.11em;margin:0;font-weight:750}.sub{color:var(--muted);font-size:11px;letter-spacing:.13em;margin-top:3px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}select,button{background:#111e2e;color:var(--text);border:1px solid #2a3c54;border-radius:8px;padding:9px 12px;font:inherit}button{cursor:pointer}button.primary{background:#123849;border-color:#1c7180;color:#bdf8ff}button:hover{border-color:var(--cyan)}
+main{max-width:1500px;margin:auto;padding:22px 28px 32px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card{background:linear-gradient(145deg,#121e2e,#0e1725);border:1px solid var(--line);border-radius:13px;padding:16px;box-shadow:0 10px 30px #0002}.kicker{font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:700}.value{font-size:25px;font-weight:750;letter-spacing:.02em;margin-top:7px}.hint{color:var(--muted);font-size:11px;margin-top:4px}.statusdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:7px}.statusdot.on{background:var(--green);box-shadow:0 0 10px #36d39999}
+.two{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr);gap:14px;margin-top:14px}.section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.section-title h2{font-size:13px;letter-spacing:.12em;margin:0}.tag{font-size:10px;color:var(--cyan);border:1px solid #245768;padding:4px 8px;border-radius:20px;letter-spacing:.08em}
+.chart-wrap{height:320px}.legend{font-size:10px;color:var(--muted);display:flex;gap:14px;margin-top:8px}.legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px}
+.recs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.rec{background:#0b1522;border:1px solid #263950;border-radius:10px;padding:13px}.rec.adaptive{border-color:#1e6c68;background:linear-gradient(145deg,#102c30,#0b1925)}.rec .name{color:var(--muted);font-size:10px;letter-spacing:.12em}.rec .channel{font-size:28px;font-weight:800;margin-top:4px}.rec small{color:var(--muted)}.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.mini div{background:#0a1420;border-radius:8px;padding:10px}.mini b{display:block;font-size:18px}.mini span{color:var(--muted);font-size:10px}
+.bottom{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin-top:14px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #203047;white-space:nowrap}th{color:var(--muted);font-size:10px;letter-spacing:.08em}td{font-variant-numeric:tabular-nums}.events{max-height:235px;overflow:auto;font:11px/1.7 Consolas,monospace;color:#a9c0d8}.event{border-bottom:1px solid #1b2a3d;padding:3px 0}.event .time{color:#607b98;margin-right:8px}.event .kind{color:var(--cyan);margin-right:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.foot{color:#61748d;text-align:center;font-size:10px;padding:22px}
+.complete{color:var(--green);border-color:#23684f!important;box-shadow:0 0 18px #36d39918}.pulse{animation:pulse .8s ease 2}@keyframes pulse{50%{box-shadow:0 0 0 5px #36d39922}}
+.note{color:#91a2b8;font-size:10px;margin-top:10px}.error{color:var(--red);font-size:11px;margin-left:8px}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.two,.bottom{grid-template-columns:1fr}}
+@media(max-width:540px){main{padding:14px}.grid{grid-template-columns:1fr 1fr}.value{font-size:20px}header{padding:16px}.chart-wrap{height:260px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><div class="mark">RF</div><div><h1>ADAPTIVE RF CHANNEL MONITOR</h1><div class="sub">PIC32CX-BZ6 · IEEE 802.15.4 · 2.4 GHz</div></div></div>
+ <div class="controls">
+  <select id="port"><option value="COM5">COM5</option></select>
+  <select id="baud"><option>115200</option><option>9600</option><option>57600</option></select>
+  <button id="refreshPorts">↻ Ports</button><button class="primary" id="connect">Connect</button><button id="disconnect">Disconnect</button>
+  <span id="connectError" class="error"></span>
+ </div>
+</header>
+<main>
+ <section class="grid">
+  <div class="card"><div class="kicker">SERIAL LINK</div><div class="value" style="font-size:18px"><span class="statusdot" id="dot"></span><span id="status">DISCONNECTED</span></div><div class="hint" id="portHint">COM5 · 115200 baud</div></div>
+  <div class="card"><div class="kicker">SWEEP PROGRESS</div><div class="value" id="rounds">—</div><div class="hint" id="sweepStatus">Waiting for SWEEP_START</div></div>
+  <div class="card"><div class="kicker">BASELINE RECOMMENDATIONS</div><div class="value" id="baselineMain">—</div><div class="hint" id="baselineHint">Single · Average · Busy</div></div>
+  <div class="card" id="completeCard"><div class="kicker">ADAPTIVE · EWMA + HYSTERESIS</div><div class="value" id="adaptiveMain">—</div><div class="hint" id="adaptiveHint">Waiting for ADAPT telemetry</div></div>
+ </section>
+ <section class="card" style="margin-top:14px">
+  <div class="section-title"><h2>BOARD CLI</h2><span class="tag">SEND OVER SERIAL</span></div>
+  <div class="controls" style="justify-content:flex-start">
+   <input id="command" value="sweep 5 5 30 1" aria-label="Board CLI command" style="min-width:260px;flex:1;background:#0a1420;color:var(--text);border:1px solid #2a3c54;border-radius:8px;padding:10px;font:13px Consolas,monospace">
+   <button class="primary" id="sendCommand">Send command</button>
+  </div>
+  <div class="note">Use this command box while the dashboard owns the serial port. Close Tera Term before connecting here. Commands are sent exactly as entered; telemetry is parsed from the board response.</div>
+  <div id="commandError" class="error"></div>
+ </section>
+ <section class="two">
+  <div class="card">
+   <div class="section-title"><h2>16-CHANNEL ENERGY SURVEY</h2><span class="tag" id="chartTag">RAW ED COUNTS</span></div>
+   <div class="chart-wrap"><canvas id="spectrum"></canvas></div>
+   <div class="legend"><span><i style="background:var(--green)"></i>Low &lt; 10</span><span><i style="background:var(--amber)"></i>Moderate 10–25</span><span><i style="background:var(--red)"></i>High &gt; 25</span><span><i style="background:var(--cyan)"></i>Adaptive selection</span></div>
+   <div class="note">Values are raw PHY energy-detection readings. They are not calibrated dBm measurements.</div>
+  </div>
+  <div class="card">
+   <div class="section-title"><h2>CHANNEL SELECTION</h2><span class="tag">LATEST REPORT</span></div>
+   <div class="recs">
+    <div class="rec"><div class="name">SINGLE SCAN</div><div class="channel" id="single">—</div><small>Baseline</small></div>
+    <div class="rec"><div class="name">AVERAGE</div><div class="channel" id="average">—</div><small>Baseline</small></div>
+    <div class="rec"><div class="name">BUSY SCORE</div><div class="channel" id="busy">—</div><small>Baseline</small></div>
+    <div class="rec adaptive"><div class="name">EWMA + HYSTERESIS</div><div class="channel" id="adaptive">—</div><small id="switchState">Recommendation</small></div>
+   </div>
+   <div class="mini"><div><b id="candidate">—</b><span>Candidate CH</span></div><div><b id="candidateScore">—</b><span>Candidate score</span></div><div><b id="selectedScore">—</b><span>Selected score</span></div></div>
+   <div class="note">The adaptive output is a channel recommendation. Firmware does not automatically retune or migrate an active network.</div>
+  </div>
+ </section>
+ <section class="bottom">
+  <div class="card">
+   <div class="section-title"><h2>ROUND-BY-ROUND SELECTION HISTORY</h2><span class="tag">SEL vs ADAPT</span></div>
+   <div class="chart-wrap" style="height:220px"><canvas id="historyChart"></canvas></div>
+   <div class="actions"><button id="baselineMark">Mark Baseline</button><button id="interferenceMark">Mark Interference</button><a href="/api/export.csv"><button>Export CSV ↓</button></a></div>
+   <div class="note">Markers snapshot the latest measured channel values and current round.</div>
+  </div>
+  <div class="card">
+   <div class="section-title"><h2>LIVE TELEMETRY LOG</h2><span class="tag">UART</span></div>
+   <div class="events" id="events"><div class="event">Waiting for serial telemetry…</div></div>
+  </div>
+ </section>
+ <div class="foot">PIC32-BZ6 HARDWARE TELEMETRY · LOCAL DASHBOARD · NO SYNTHETIC LIVE DATA</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let spectrumChart, historyChart, lastComplete=false;
+const channels=Array.from({length:16},(_,i)=>i+11);
+function makeCharts(){
+ const ctx=$('spectrum').getContext('2d');
+ spectrumChart=new Chart(ctx,{type:'bar',data:{labels:channels.map(x=>'CH '+x),datasets:[{label:'Raw ED',data:channels.map(()=>null),backgroundColor:channels.map(()=> '#294057'),borderColor:channels.map(()=> '#294057'),borderWidth:1,borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,animation:{duration:250},plugins:{legend:{display:false},tooltip:{backgroundColor:'#101b2b',titleColor:'#fff',bodyColor:'#d5e4f5',callbacks:{label:c=>' Raw ED: '+c.raw}}},scales:{x:{grid:{display:false},ticks:{color:'#91a2b8',font:{size:10}}},y:{beginAtZero:true,suggestedMax:100,grid:{color:'#203047'},ticks:{color:'#91a2b8'},title:{display:true,text:'Raw ED level',color:'#91a2b8'}}}}});
+ historyChart=new Chart($('historyChart').getContext('2d'),{type:'line',data:{labels:[],datasets:[{label:'Baseline single',data:[],borderColor:'#f5b84b',backgroundColor:'#f5b84b',stepped:true,tension:0,spanGaps:true},{label:'Adaptive selected',data:[],borderColor:'#42d5e8',backgroundColor:'#42d5e8',stepped:true,tension:0,spanGaps:true}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#a9bad0',boxWidth:10,font:{size:10}}}},scales:{x:{title:{display:true,text:'Round',color:'#91a2b8'},ticks:{color:'#91a2b8'},grid:{color:'#203047'}},y:{min:11,max:26,ticks:{stepSize:1,color:'#91a2b8'},grid:{color:'#203047'},title:{display:true,text:'Channel',color:'#91a2b8'}}}}});
+}
+function chLabel(v){return v==null?'—':'CH '+v}
+async function refresh(){
+ try{
+  const r=await fetch('/api/state'); const s=await r.json();
+  $('dot').classList.toggle('on',s.connected);
+  $('status').textContent=s.connected?'CONNECTED':'DISCONNECTED';
+  $('portHint').textContent=`${s.port} · ${s.baud} baud`;
+  $('rounds').textContent=s.target_rounds===0?`${s.current_round} / ∞`:(s.target_rounds?`${s.current_round} / ${s.target_rounds}`:(s.current_round||'—'));
+  $('sweepStatus').textContent=s.sweep_complete?'SWEEP COMPLETE':(s.sweep_active?'Scanning channels…':'Waiting for SWEEP_START');
+  $('completeCard').classList.toggle('complete',s.sweep_complete);
+  if(s.sweep_complete&&!lastComplete){$('completeCard').classList.add('pulse');setTimeout(()=>$('completeCard').classList.remove('pulse'),1700)}
+  lastComplete=s.sweep_complete;
+  const sel=s.sel, ad=s.adapt;
+  $('baselineMain').textContent=sel?`CH ${sel.single} · ${sel.average} · ${sel.busy}`:'—';
+  $('baselineHint').textContent=sel?`Round ${sel.round} · Single / Average / Busy`:'Single · Average · Busy';
+  $('adaptiveMain').textContent=ad?chLabel(ad.selected):'—';
+  $('adaptiveHint').textContent=ad?`Round ${ad.round} · ${ad.switched?'Switch indicated':'No switch indicated'}`:'Waiting for ADAPT telemetry';
+  $('single').textContent=sel?chLabel(sel.single):'—';$('average').textContent=sel?chLabel(sel.average):'—';$('busy').textContent=sel?chLabel(sel.busy):'—';
+  $('adaptive').textContent=ad?chLabel(ad.selected):'—';$('candidate').textContent=ad?chLabel(ad.candidate):'—';
+  $('candidateScore').textContent=ad?ad.candidate_score:'—';$('selectedScore').textContent=ad?ad.selected_score:'—';
+  $('switchState').textContent=ad?(ad.switched?'Switch indicated':'Hysteresis held / no switch'):'Recommendation';
+  const vals=channels.map(c=>s.latest_ed[String(c)]??null);
+  const colors=channels.map(c=>{const v=s.latest_ed[String(c)];return v==null?'#294057':v<10?'#36d399':v<=25?'#f5b84b':'#f06b72'});
+  const borders=channels.map(c=>ad&&ad.selected===c?'#42d5e8':colors[c-11]);
+  spectrumChart.data.datasets[0].data=vals;spectrumChart.data.datasets[0].backgroundColor=colors;spectrumChart.data.datasets[0].borderColor=borders;spectrumChart.data.datasets[0].borderWidth=channels.map(c=>ad&&ad.selected===c?3:1);spectrumChart.update('none');
+  const hist=s.history||[];
+  historyChart.data.labels=hist.map(x=>x.round);
+  historyChart.data.datasets[0].data=hist.map(x=>x.single);
+  historyChart.data.datasets[1].data=hist.map(x=>x.adaptive);
+  historyChart.update('none');
+  const ev=(s.events||[]).slice(-45).reverse();
+  $('events').innerHTML=ev.map(e=>`<div class="event"><span class="time">${escapeHtml(e.time||'')}</span><span class="kind">${escapeHtml(e.kind||'UART')}</span>${escapeHtml(e.line||'')}</div>`).join('')||'Waiting for serial telemetry…';
+ }catch(e){$('connectError').textContent='Dashboard API unavailable'}
+}
+function escapeHtml(x){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadPorts(){
+ const r=await fetch('/api/ports');const ps=await r.json();const select=$('port');const old=select.value;
+ select.innerHTML='';if(!ps.length){select.add(new Option('No serial ports found','COM5'));return}
+ ps.forEach(p=>select.add(new Option(`${p.device} · ${p.description}`,p.device)));
+ if(ps.some(p=>p.device===old))select.value=old;else if(ps.some(p=>p.device==='COM5'))select.value='COM5';
+}
+$('refreshPorts').onclick=loadPorts;
+$('connect').onclick=async()=>{ $('connectError').textContent='';const r=await fetch('/api/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({port:$('port').value,baud:Number($('baud').value)})});const d=await r.json();if(!d.ok)$('connectError').textContent=d.error||d.message;refresh()};
+$('disconnect').onclick=async()=>{await fetch('/api/disconnect',{method:'POST'});refresh()};
+$('sendCommand').onclick=async()=>{
+ const command=$('command').value.trim();$('commandError').textContent='';
+ const r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command})});
+ const d=await r.json();if(!d.ok)$('commandError').textContent=d.error||'Command failed';refresh();
+};
+$('command').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendCommand').click()});
+$('baselineMark').onclick=()=>mark('Baseline');
+$('interferenceMark').onclick=()=>mark('Interference');
+async function mark(label){await fetch('/api/marker',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label})});refresh()}
+makeCharts();loadPorts();refresh();setInterval(refresh,500);
+</script>
+</body>
+</html>

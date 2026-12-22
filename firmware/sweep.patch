@@ -1,0 +1,237 @@
+diff --git a/firmware/src/config/default/app_p2p_phy/app_phy_cmd_processor/src/app_phy_cmd_processor.c b/firmware/src/config/default/app_p2p_phy/app_phy_cmd_processor/src/app_phy_cmd_processor.c
+index 20bdfda..0aca9d1 100644
+--- a/firmware/src/config/default/app_p2p_phy/app_phy_cmd_processor/src/app_phy_cmd_processor.c
++++ b/firmware/src/config/default/app_p2p_phy/app_phy_cmd_processor/src/app_phy_cmd_processor.c
+@@ -59,6 +59,8 @@ static APPL_THROUGHPUT_TEST_MODE appThroughputTestMode;
+ static void phy_init(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
+ static void phy_reset(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
+ static void phy_edstart(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
++static void phy_sweep(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
++static void phy_sweepStop(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
+ static void phy_pibget(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
+ static void phy_pibset(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
+ static void phy_rxenable(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv);
+@@ -122,6 +124,8 @@ static const SYS_CMD_DESCRIPTOR PhyCmdsTbl[] =
+     {"phyInit", phy_init, ":Initialize PHY: phyInit"},
+     {"phyReset", phy_reset, ":Reset the PHY state machine: phyReset,<set default PIB values-0/1 : R,1/0>\r\n"},
+     {"phyEdScan", phy_edstart, ":ED start: phyEdScan,<set scan duration ranging from 1-14>\r\n"},
++    {"sweep", phy_sweep, ":ED sweep ch11-26: sweep,<scan duration 0-14>,<rounds, 0=until sweepStop>\r\n"},
++    {"sweepStop", phy_sweepStop, ":Stop ED sweep: sweepStop\r\n"},
+     {"getAttribute", phy_pibget, ":Get PHY PIB attribute: getAttribute,<attribute id>\r\n"},
+     {"setAttribute", phy_pibset, ":Set PHY PIB attribute: setAttribute,<attribute id>,<attribute value>\r\n"},
+     {"getChannel", phy_pibgetChannel, ":Get PHY PIB attribute: getChannel\r\n"},
+@@ -479,6 +483,36 @@ static void phy_edstart(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv)
+     }    
+ }
+ 
++/* ADDED: sweep,<duration>,<rounds> */
++static void phy_sweep(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv)
++{
++    uint8_t duration = 2U;
++    uint32_t rounds = 0U;
++    if (argc >= 2)
++    {
++        if (!appPhyCmdProcessor_StrToUint8(argv[1], &duration) || (duration > 0xeU))
++        {
++            appPhyCmdProcessor_PrintReturnCode(ERR_PARAM_OUT_OF_RANGE);
++            return;
++        }
++    }
++    if (argc >= 3)
++    {
++        if (!appPhyCmdProcessor_StrToUint32(argv[2], &rounds))
++        {
++            appPhyCmdProcessor_PrintReturnCode(ERR_PARAM_OUT_OF_RANGE);
++            return;
++        }
++    }
++    (void)app_P2P_Phy_EdSweepStart(duration, rounds);
++}
++
++/* ADDED: sweepStop */
++static void phy_sweepStop(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv)
++{
++    app_P2P_Phy_EdSweepStop();
++}
++
+ static void phy_pibget(SYS_CMD_DEVICE_NODE* pCmdIO, int argc, char** argv)
+ {    
+     PHY_Retval_t status;
+diff --git a/firmware/src/config/default/app_p2p_phy/inc/app_p2p_phy.h b/firmware/src/config/default/app_p2p_phy/inc/app_p2p_phy.h
+index aca6ee5..b57fa3c 100644
+--- a/firmware/src/config/default/app_p2p_phy/inc/app_p2p_phy.h
++++ b/firmware/src/config/default/app_p2p_phy/inc/app_p2p_phy.h
+@@ -219,6 +219,7 @@ typedef enum APP_Mode_T
+     APP_SYSTIMER_EXPIRY_DATA_ENTRY,
+     APP_PACKET_DISP_EVENT,
+     APP_DEVICE_SLEEP,
++    APP_ED_SWEEP_STEP,   /* added: channel sweep step */
+             
+ }APP_Mode_T;
+ 
+@@ -245,6 +246,10 @@ void app_P2P_Phy_setAddressModes(uint8_t srcAddressMode, uint8_t dstAddressMode)
+ void app_P2P_Phy_setFrameType(uint8_t frameType);
+ void app_P2P_Phy_ConfigDataReception(void);
+ PHY_Retval_t app_P2P_Phy_StartEdScan(void);
++/* added: channel energy sweep (channels 11-26) */
++bool app_P2P_Phy_EdSweepStart(uint8_t scanDuration, uint32_t rounds);
++void app_P2P_Phy_EdSweepStop(void);
++
+ void app_P2P_Phy_systimerCallbackTestMode(uintptr_t context);
+ void app_P2P_Phy_systimerCallbackDataMode(uintptr_t context);
+ void app_P2P_Phy_systimerCallbackThroughputTestMode(uintptr_t context);
+diff --git a/firmware/src/config/default/app_p2p_phy/src/app_p2p_phy.c b/firmware/src/config/default/app_p2p_phy/src/app_p2p_phy.c
+index ce19ce5..dabe6cc 100644
+--- a/firmware/src/config/default/app_p2p_phy/src/app_p2p_phy.c
++++ b/firmware/src/config/default/app_p2p_phy/src/app_p2p_phy.c
+@@ -78,6 +78,7 @@ static bool APP_ReadyToSleep(uint32_t *sleepDuration);
+ // *****************************************************************************
+ // *****************************************************************************
+ //DeviceTable_t deviceTable[NUM_OF_DEVICES];
++static void app_P2P_Phy_EdSweepStep(void);
+ bool app_P2P_Phy_Init(void){
+ 
+         SYS_CONSOLE_MESSAGE("\r\n=====P2P PHY APP INIT======\r\n");
+@@ -384,6 +385,11 @@ void app_P2P_Phy_TaskHandler(APP_Msg_T *appModeSwitch){
+             break;
+         }                     
+                     
++        case APP_ED_SWEEP_STEP:
++        {
++            app_P2P_Phy_EdSweepStep();
++            break;
++        }
+         case APP_PACKET_DISP_EVENT:
+         {
+             appPacketDisplay(appModeSwitch);
+@@ -1671,6 +1677,130 @@ APP_NWK_PARAM *app_P2P_Phy_AssignNWKParams(void)
+ }
+ 
+ 
++/* ==========================================================================
++ * ADDED: ED channel sweep (channels 11-26)
++ *
++ * Original Microchip example: "phyEdScan" starts ONE scan on the CURRENT
++ * channel, and PHY_EdEndCallback() is an empty weak stub, so no reading is
++ * ever printed.  The code below
++ *   1. defines PHY_EdEndCallback() so a reading is printed,
++ *   2. adds a sweep that visits channels 11..26 repeatedly.
++ *
++ * Output lines (one per reading), easy to parse from Python:
++ *   SWEEP_START,<duration>,<rounds>,<rssi_base_dBm>
++ *   ED,<ms>,<round>,<channel>,<level>
++ *   SWEEP_END
++ * A plain "phyEdScan,<n>" now prints:  ED_SINGLE,<channel>,<level>
++ * Power estimate (per Microchip docs): dBm = rssi_base + level
++ * ========================================================================== */
++#define ED_SWEEP_FIRST_CH   11U
++#define ED_SWEEP_LAST_CH    26U
++
++typedef struct
++{
++    volatile bool active;
++    uint8_t  channel;
++    uint8_t  duration;
++    uint32_t round;       /* 1-based round counter */
++    uint32_t rounds;      /* 0 = run until sweepStop */
++    volatile uint8_t level;
++} ED_SWEEP_T;
++
++static ED_SWEEP_T edSweep;
++
++static bool app_P2P_Phy_EdSweepScanCurrent(void)
++{
++    PibValue_t pibValue;
++    pibValue.pib_value_8bit = edSweep.channel;
++    if (PHY_PibSet(phyCurrentChannel, &pibValue) != PHY_SUCCESS)
++    {
++        return false;
++    }
++    appNwkParam.channel = edSweep.channel;
++    return (PHY_EdStart(edSweep.duration) == PHY_SUCCESS);
++}
+ 
++bool app_P2P_Phy_EdSweepStart(uint8_t scanDuration, uint32_t rounds)
++{
++    if (PHY_Init() != PHY_SUCCESS)
++    {
++        return false;
++    }
++    edSweep.duration = scanDuration;
++    edSweep.rounds   = rounds;
++    edSweep.round    = 1U;
++    edSweep.channel  = ED_SWEEP_FIRST_CH;
++    edSweep.active   = true;
++    SYS_CONSOLE_PRINT("SWEEP_START,%u,%u,%d\r\n", (unsigned)scanDuration,
++                      (unsigned)rounds, (int)PHY_GetRSSIBaseVal());
++    if (!app_P2P_Phy_EdSweepScanCurrent())
++    {
++        edSweep.active = false;
++        SYS_CONSOLE_PRINT("SWEEP_ERROR,could not start scan\r\n");
++        return false;
++    }
++    return true;
++}
+ 
++void app_P2P_Phy_EdSweepStop(void)
++{
++    if (edSweep.active)
++    {
++        edSweep.active = false;
++        SYS_CONSOLE_PRINT("SWEEP_END\r\n");
++    }
++}
+ 
++/* Runs in the application task (not in the PHY callback). */
++static void app_P2P_Phy_EdSweepStep(void)
++{
++    if (!edSweep.active)
++    {
++        return;
++    }
++    SYS_CONSOLE_PRINT("ED,%u,%u,%u,%u\r\n",
++                      (unsigned)SYS_TIME_CountToMS(SYS_TIME_CounterGet()),
++                      (unsigned)edSweep.round,
++                      (unsigned)edSweep.channel,
++                      (unsigned)edSweep.level);
++
++    if (edSweep.channel >= ED_SWEEP_LAST_CH)
++    {
++        edSweep.channel = ED_SWEEP_FIRST_CH;
++        if ((edSweep.rounds != 0U) && (edSweep.round >= edSweep.rounds))
++        {
++            app_P2P_Phy_EdSweepStop();
++            return;
++        }
++        edSweep.round++;
++    }
++    else
++    {
++        edSweep.channel++;
++    }
++
++    if (!app_P2P_Phy_EdSweepScanCurrent())
++    {
++        edSweep.active = false;
++        SYS_CONSOLE_PRINT("SWEEP_ERROR,scan start failed on channel %u\r\n",
++                          (unsigned)edSweep.channel);
++    }
++}
++
++/* Strong definition: overrides the empty weak stub in phy_ed_end_cb.c */
++void PHY_EdEndCallback(uint8_t energyLevel)
++{
++    if (edSweep.active)
++    {
++        APP_Msg_T msg;
++        edSweep.level = energyLevel;
++        msg.msgId = (uint8_t)APP_ED_SWEEP_STEP;
++        osalResult = OSAL_QUEUE_Send(&appData.appQueue, &msg, 0);
++        osalResult = osalResult;
++    }
++    else
++    {
++        SYS_CONSOLE_PRINT("ED_SINGLE,%u,%u\r\n", (unsigned)appNwkParam.channel,
++                          (unsigned)energyLevel);
++    }
++}

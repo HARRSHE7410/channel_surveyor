@@ -1,0 +1,15 @@
+label,host_s,round,single,avg,busy
+download,7.230,5,11,11,11
+download,8.564,6,11,11,11
+download,9.898,7,11,11,11
+download,11.229,8,11,11,11
+download,12.559,9,11,11,11
+download,13.893,10,11,11,11
+download,15.227,11,11,11,11
+download,16.562,12,11,11,11
+download,17.897,13,13,20,20
+download,19.232,14,11,11,11
+download,20.567,15,11,11,11
+download,21.902,16,11,11,11
+download,23.236,17,11,11,11
+download,24.571,18,11,11,11
